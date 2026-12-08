@@ -1,6 +1,6 @@
 import CryptoKit
 import XCTest
-@testable import AnimeDBSTV
+@testable import AnimeDBS
 
 private final class ADBSMockURLProtocol: URLProtocol {
     static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
