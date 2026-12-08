@@ -1,0 +1,104 @@
+name: Build and Simulate AnimeDBS tvOS
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build_and_simulate:
+    runs-on: macos-26-intel
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$XCODE_APP" ]; then
+            sudo xcode-select -s "$XCODE_APP"
+          fi
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i -E "tvos"
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Boot Apple TV 4K Simulator and Run Tests
+        if: ${{ !contains(github.event.head_commit.message, '[skip-sim]') }}
+        run: |
+          SIM_UDID=$(xcrun simctl list devices available | grep -E "Apple TV" | head -n 1 | grep -oE "[A-F0-9-]{36}")
+          echo "Selected Apple TV Simulator UDID: $SIM_UDID"
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          rm -rf TestResult.xcresult sim_screenshots
+          xcodebuild \
+            -project AnimeDBSTV.xcodeproj \
+            -scheme AnimeDBSTV \
+            -sdk appletvsimulator \
+            -destination "platform=tvOS Simulator,id=$SIM_UDID" \
+            -resultBundlePath TestResult.xcresult \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            test
+
+      - name: Export Simulator Screenshots
+        if: ${{ always() && !contains(github.event.head_commit.message, '[skip-sim]') }}
+        run: |
+          mkdir -p sim_screenshots
+          if [ -d TestResult.xcresult ]; then
+            xcrun xcresulttool export attachments --path TestResult.xcresult --output-path sim_screenshots || true
+          fi
+          ls -la sim_screenshots || true
+
+      - name: Upload Simulator Screenshots Artifact
+        if: ${{ always() && !contains(github.event.head_commit.message, '[skip-sim]') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnimeDBSTV-Simulator-Report
+          path: sim_screenshots
+
+      - name: Build Unsigned tvOS App (Device IPA)
+        run: |
+          xcodebuild \
+            -project AnimeDBSTV.xcodeproj \
+            -scheme AnimeDBSTV \
+            -configuration Release \
+            -sdk appletvos \
+            -destination 'generic/platform=tvOS' \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Verify App Bundle
+        run: |
+          ls -la build/Build/Products/Release-appletvos/AnimeDBS.app
+          plutil -p build/Build/Products/Release-appletvos/AnimeDBS.app/Info.plist
+
+      - name: Package IPA
+        run: |
+          rm -rf Payload AnimeDBS-unsigned.ipa
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-appletvos/AnimeDBS.app Payload/
+          zip -r AnimeDBS-unsigned.ipa Payload
+
+      - name: Upload tvOS IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnimeDBS-unsigned-ipa
+          path: AnimeDBS-unsigned.ipa
+          if-no-files-found: error
