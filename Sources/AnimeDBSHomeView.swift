@@ -293,13 +293,20 @@ struct AnimeDBSHomeView: View {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
-        do {
-            let payload = try await AnimeDBSClient.shared.fetchHome()
-            heroes = payload.heroes
-            latestEpisodes = payload.latestEpisodes
-            recentAnime = payload.recentAnime
-        } catch {
-            errorMessage = error.localizedDescription
+        for attempt in 0..<2 {
+            do {
+                let payload = try await AnimeDBSClient.shared.fetchHome()
+                heroes = payload.heroes
+                latestEpisodes = payload.latestEpisodes
+                recentAnime = payload.recentAnime
+                return
+            } catch {
+                if attempt == 0 {
+                    try? await Task.sleep(for: .milliseconds(1200))
+                    continue
+                }
+                errorMessage = error.localizedDescription
+            }
         }
     }
 }

@@ -15,7 +15,7 @@ final class AnimeDBSTVUITests: XCTestCase {
 
         let homeCard = app.buttons["home_anime_card"].firstMatch
         let heroCard = app.buttons["hero_slide_card"].firstMatch
-        XCTAssertTrue(heroCard.waitForExistence(timeout: 25) || homeCard.waitForExistence(timeout: 5), "Home feed did not load")
+        XCTAssertTrue(heroCard.waitForExistence(timeout: 35) || homeCard.waitForExistence(timeout: 10), "Home feed did not load")
         sleep(3)
         attachScreenshot(named: "01_Inicio")
 

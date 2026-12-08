@@ -35,9 +35,23 @@ struct AnimeDBSRootTabContainer: View {
     @State private var catalogPath: [ADBSAppDestination] = []
     @State private var libraryPath: [ADBSAppDestination] = []
     @State private var searchResetCounter: Int = 0
+    @State private var lastTabReselectAt: Date = .distantPast
+
+    private var tabSelection: Binding<ADBSTab> {
+        Binding(
+            get: { selectedTab },
+            set: { newTab in
+                if newTab == selectedTab {
+                    handleTabReselect(newTab)
+                } else {
+                    selectedTab = newTab
+                }
+            }
+        )
+    }
 
     var body: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: tabSelection) {
             NavigationStack(path: $homePath) {
                 AnimeDBSHomeView(
                     onOpenAnime: { card in homePath.append(.anime(card)) },
@@ -47,6 +61,7 @@ struct AnimeDBSRootTabContainer: View {
                     destinationView(for: dest, path: $homePath, tab: .home)
                 }
             }
+            .background(ADBSTabReselectBridge { handleTabReselect(selectedTab) })
             .tabItem {
                 Label("Inicio", systemImage: "house.fill")
             }
@@ -61,6 +76,7 @@ struct AnimeDBSRootTabContainer: View {
                     destinationView(for: dest, path: $searchPath, tab: .search)
                 }
             }
+            .background(ADBSTabReselectBridge { handleTabReselect(selectedTab) })
             .tabItem {
                 Label("Buscar", systemImage: "magnifyingglass")
             }
@@ -74,6 +90,7 @@ struct AnimeDBSRootTabContainer: View {
                     destinationView(for: dest, path: $catalogPath, tab: .catalog)
                 }
             }
+            .background(ADBSTabReselectBridge { handleTabReselect(selectedTab) })
             .tabItem {
                 Label("Catálogo", systemImage: "square.grid.2x2.fill")
             }
@@ -88,6 +105,7 @@ struct AnimeDBSRootTabContainer: View {
                     destinationView(for: dest, path: $libraryPath, tab: .library)
                 }
             }
+            .background(ADBSTabReselectBridge { handleTabReselect(selectedTab) })
             .tabItem {
                 Label("Biblioteca", systemImage: "books.vertical.fill")
             }
@@ -96,20 +114,11 @@ struct AnimeDBSRootTabContainer: View {
             NavigationStack {
                 AnimeDBSAccountView()
             }
+            .background(ADBSTabReselectBridge { handleTabReselect(selectedTab) })
             .tabItem {
                 Label("Cuenta", systemImage: "person.crop.circle.fill")
             }
             .tag(ADBSTab.account)
-        }
-        .background(
-            ADBSTabReselectBridge {
-                handleTabReselect()
-            }
-        )
-        .onChange(of: selectedTab) { previous, current in
-            if previous == current {
-                handleTabReselect()
-            }
         }
     }
 
@@ -137,15 +146,19 @@ struct AnimeDBSRootTabContainer: View {
                         searchResetCounter += 1
                     }
                 } label: {
-                    Label(tab.rootReturnTitle, systemImage: "arrow.uturn.left")
+                    Label("Volver", systemImage: "chevron.backward")
                 }
                 .accessibilityIdentifier("root_return_button")
             }
         }
     }
 
-    private func handleTabReselect() {
-        switch selectedTab {
+    private func handleTabReselect(_ tab: ADBSTab) {
+        let now = Date()
+        guard now.timeIntervalSince(lastTabReselectAt) > 0.35 else { return }
+        lastTabReselectAt = now
+
+        switch tab {
         case .home:
             homePath.removeAll()
         case .search:
