@@ -10,10 +10,10 @@ enum ADBSTab: Hashable {
 
     var rootReturnTitle: String {
         switch self {
-        case .home: return "Volver a Inicio"
-        case .search: return "Volver a Buscar"
-        case .catalog: return "Volver a Catálogo"
-        case .library: return "Volver a Biblioteca"
+        case .home: return "Inicio"
+        case .search: return "Buscar"
+        case .catalog: return "Catálogo"
+        case .library: return "Biblioteca"
         case .account: return "Cuenta"
         }
     }

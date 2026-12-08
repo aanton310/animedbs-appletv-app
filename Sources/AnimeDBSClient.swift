@@ -576,7 +576,7 @@ actor AnimeDBSClient {
             let synopsis = decodeHTML(firstCapture(in: block, pattern: #"<p>([\s\S]*?)</p>"#) ?? "")
             let rating = firstCapture(in: block, pattern: #"fa-star[^>]*></i>\s*([0-9]+(?:\.[0-9]+)?)"#)
             let mediaType = firstCapture(in: block, pattern: #"<div class="hero-meta"><span>([^<]+)</span>"#).map(decodeHTML)
-            let badges = matchAll(in: block, pattern: #"class="language-badge[^"]*"[^>]*>([^<]+)<"#).map(decodeHTML)
+            let badges = matchAllCaptures(in: block, pattern: #"class="language-badge[^"]*"[^>]*>([^<]+)<"#).map(decodeHTML)
             let slug = url.lastPathComponent
             results.append(ADBSBannerSlide(
                 id: url.absoluteString,
@@ -612,7 +612,7 @@ actor AnimeDBSClient {
             let posterURL = rawImg.flatMap { resolveSiteURL($0) }
             let mediaType = firstCapture(in: block, pattern: #"<div class="typez[^"]*">([^<]+)</div>"#).map(decodeHTML)
             let epx = firstCapture(in: block, pattern: #"<span class="epx">([^<]+)</span>"#).map(decodeHTML)
-            let badges = matchAll(in: block, pattern: #"class="language-badge[^"]*"[^>]*>([^<]+)<"#).map(decodeHTML)
+            let badges = matchAllCaptures(in: block, pattern: #"class="language-badge[^"]*"[^>]*>([^<]+)<"#).map(decodeHTML)
             let isEp = isEpisodeDefault || !url.path.hasPrefix("/anime/")
             items.append(ADBSAnimeCard(
                 slug: url.lastPathComponent,
@@ -771,9 +771,9 @@ actor AnimeDBSClient {
         knownSeriesTitle: String?
     ) -> ADBSEpisodePlaybackContext {
         let epTitle = decodeHTML(firstCapture(in: html, pattern: #"<h2>([^<]+)</h2>"#) ?? episodeURL.lastPathComponent)
-        let seriesAnchor = firstCapture(in: html, pattern: #"class="year"[\s\S]*?<a href="(/anime/[^"]+)"[^>]*>([^<]+)</a>"#)
-        let seriesURL = seriesAnchor.flatMap { firstCapture(in: $0, pattern: #"href="([^"]+)""#) }.flatMap { resolveSiteURL($0) }
-        let extractedSeriesTitle = seriesAnchor.flatMap { firstCapture(in: $0, pattern: #">([^<]+)</a>"#) }.map(decodeHTML)
+        let seriesHref = firstCapture(in: html, pattern: #"class="year"[\s\S]*?<a href="(/anime/[^"]+)""#)
+        let seriesURL = seriesHref.flatMap { resolveSiteURL($0) }
+        let extractedSeriesTitle = firstCapture(in: html, pattern: #"class="year"[\s\S]*?<a href="/anime/[^"]+"[^>]*>([^<]+)</a>"#).map(decodeHTML)
         let seriesTitle = extractedSeriesTitle ?? knownSeriesTitle ?? epTitle
 
         var optionLabels: [String: String] = [:]
@@ -1049,6 +1049,17 @@ actor AnimeDBSClient {
         let ns = text as NSString
         return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { m in
             ns.substring(with: m.range)
+        }
+    }
+
+    private func matchAllCaptures(in text: String, pattern: String, group: Int = 1) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return [] }
+        let ns = text as NSString
+        return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { m in
+            guard m.numberOfRanges > group else { return nil }
+            let r = m.range(at: group)
+            guard r.location != NSNotFound else { return nil }
+            return ns.substring(with: r)
         }
     }
 

@@ -52,7 +52,9 @@ final class AnimeDBSTVUITests: XCTestCase {
         attachScreenshot(named: "04_Detalle")
 
         moveToTabBarAndSelect(tabTitle: "Buscar")
-        XCTAssertTrue(app.buttons["quick_term_Naruto"].waitForExistence(timeout: 10), "Reselecting Buscar tab did not pop back to Buscar root")
+        let returnedToSearchRoot = app.buttons["search_result_card"].firstMatch.waitForExistence(timeout: 10) || app.buttons["quick_term_Naruto"].exists
+        XCTAssertTrue(returnedToSearchRoot, "Reselecting Buscar tab did not pop back to Buscar root")
+        XCTAssertFalse(app.buttons["detail_episode_button"].exists, "Detail view stayed on Buscar stack")
 
         // Catalog tab
         moveToTabBarAndSelect(tabTitle: "Catálogo")

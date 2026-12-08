@@ -195,15 +195,18 @@ struct ADBSAnimePosterTile: View {
                         if let epLabel = card.episodeLabel, !epLabel.isEmpty {
                             Text(epLabel)
                                 .font(.caption2.weight(.bold))
+                                .lineLimit(1)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
                                 .background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                                 .foregroundStyle(.white)
                         }
-                        Spacer()
+                        Spacer(minLength: 4)
                         ForEach(card.languageBadges.prefix(2), id: \.self) { badge in
                             Text(badge)
                                 .font(.caption2.weight(.black))
+                                .lineLimit(1)
+                                .fixedSize()
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
                                 .background(badge == "LAT" ? Color.orange : Color.white.opacity(0.22), in: Capsule())
