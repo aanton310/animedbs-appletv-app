@@ -56,11 +56,36 @@ final class AnimeDBSTVUITests: XCTestCase {
         XCTAssertTrue(returnedToSearchRoot, "Reselecting Buscar tab did not pop back to Buscar root")
         XCTAssertFalse(app.buttons["detail_episode_button"].exists, "Detail view stayed on Buscar stack")
 
-        // Catalog tab
+        // Catalog tab + verify Cargar más focus handoff & D-pad navigation on Page 2
         moveToTabBarAndSelect(tabTitle: "Catálogo")
         XCTAssertTrue(app.buttons["catalog_anime_card"].firstMatch.waitForExistence(timeout: 20), "Catalog cards did not load")
         sleep(2)
         attachScreenshot(named: "05_Catalogo")
+
+        let loadMoreBtn = app.buttons["adbs_cat_load_more"].firstMatch
+        if loadMoreBtn.waitForExistence(timeout: 8) {
+            for _ in 0..<25 {
+                if loadMoreBtn.hasFocus { break }
+                remote.press(.down)
+                usleep(220_000)
+            }
+            XCTAssertTrue(loadMoreBtn.hasFocus, "Should reach 'Cargar más' from any column in Catalog")
+            remote.press(.select)
+
+            let focusedCatalogCard = app.buttons.matching(NSPredicate(format: "identifier == 'catalog_anime_card' AND hasFocus == 1")).firstMatch
+            XCTAssertTrue(focusedCatalogCard.waitForExistence(timeout: 15), "Focus must move onto a Page 2 Catalog card after 'Cargar más'")
+            let firstPage2Label = focusedCatalogCard.label
+            attachScreenshot(named: "05b_Catalogo_Pagina2")
+
+            remote.press(.right)
+            usleep(350_000)
+            XCTAssertTrue(focusedCatalogCard.exists, "Pressing Right after Cargar más must keep focus on a catalog card")
+            XCTAssertNotEqual(focusedCatalogCard.label, firstPage2Label, "Pressing Right after Cargar más must move to next card")
+
+            remote.press(.up)
+            usleep(350_000)
+            XCTAssertTrue(focusedCatalogCard.exists, "Pressing Up after Cargar más must move cleanly to previous row card without jumping to top")
+        }
 
         // Account / Login tab
         moveToTabBarAndSelect(tabTitle: "Cuenta")
