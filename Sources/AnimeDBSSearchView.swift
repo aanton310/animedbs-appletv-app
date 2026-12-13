@@ -18,6 +18,8 @@ struct AnimeDBSSearchView: View {
     @State private var didSearch = false
     @State private var errorMessage: String?
     @State private var searchTask: Task<Void, Never>?
+    @State private var pendingFocusID: String?
+    @FocusState private var focusedItemID: String?
 
     private let columns = [
         GridItem(.adaptive(minimum: 250, maximum: 290), spacing: 34)
@@ -34,6 +36,7 @@ struct AnimeDBSSearchView: View {
     private let popularTerms = ["Naruto", "Bleach", "One Piece", "Dragon Ball", "Psyren", "Solo Leveling"]
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 if isSearching && results.isEmpty {
@@ -105,6 +108,8 @@ struct AnimeDBSSearchView: View {
                                 )
                             }
                             .buttonStyle(.card)
+                            .id(card.id)
+                            .focused($focusedItemID, equals: card.id)
                             .accessibilityIdentifier("search_result_card")
                             .contextMenu {
                                 Button {
@@ -116,24 +121,31 @@ struct AnimeDBSSearchView: View {
                         }
                     }
                     .padding(.horizontal, 60)
+                    .focusSection()
 
                     if hasNextPage {
                         HStack {
                             Spacer()
                             Button {
+                                guard !isLoadingMore else { return }
                                 Task { await loadMore() }
                             } label: {
-                                if isLoadingMore {
-                                    ProgressView()
-                                } else {
-                                    Label("Cargar más (Pág. \(page + 1))", systemImage: "plus.circle")
+                                HStack(spacing: 12) {
+                                    if isLoadingMore {
+                                        ProgressView()
+                                    } else {
+                                        Image(systemName: "plus.circle")
+                                    }
+                                    Text(isLoadingMore ? "Cargando página \(page + 1)…" : "Cargar más (Pág. \(page + 1))")
                                 }
                             }
                             .buttonStyle(.borderedProminent)
-                            .disabled(isLoadingMore)
+                            .id("adbs_search_load_more")
+                            .focused($focusedItemID, equals: "adbs_search_load_more")
                             Spacer()
                         }
                         .padding(.top, 16)
+                        .focusSection()
                     }
                 }
             }
@@ -141,6 +153,18 @@ struct AnimeDBSSearchView: View {
             .padding(.bottom, 90)
         }
         .scrollClipDisabled()
+        }
+        .onChange(of: pendingFocusID) { _, targetID in
+            guard let targetID else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(90))
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    proxy.scrollTo(targetID, anchor: .center)
+                }
+                focusedItemID = targetID
+                pendingFocusID = nil
+            }
+        }
         .searchable(text: $query, prompt: "Buscar anime en Anime DBS")
         .onSubmit(of: .search) {
             triggerSearch(immediate: true)
@@ -294,9 +318,14 @@ struct AnimeDBSSearchView: View {
         let nextPage = page + 1
         if let res = try? await AnimeDBSClient.shared.fetchSearch(query: activeQuery, page: nextPage), !res.items.isEmpty {
             let seen = Set(results.map(\.id))
-            results.append(contentsOf: res.items.filter { !seen.contains($0.id) })
-            hasNextPage = res.hasNextPage
+            let newItems = res.items.filter { !seen.contains($0.id) }
+            results.append(contentsOf: newItems)
+            hasNextPage = res.hasNextPage && !newItems.isEmpty
             page = nextPage
+            pendingFocusID = newItems.first?.id ?? results.last?.id
+        } else {
+            hasNextPage = false
+            pendingFocusID = results.last?.id
         }
     }
 

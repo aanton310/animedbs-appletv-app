@@ -155,6 +155,16 @@ struct ADBSEpisodePlaybackContext: Hashable {
     let seriesURL: URL?
     let seriesPosterURL: URL?
     let mirrors: [ADBSMirrorSource]
+    let nextEpisodeURL: URL?
+    let nextEpisodeTitle: String?
+}
+
+struct ADBSNextEpisodeInfo: Hashable {
+    let episodeTitle: String
+    let episodeURL: URL
+    let seriesTitle: String
+    let seriesURL: URL?
+    let posterURL: URL?
 }
 
 struct ADBSPlayableStream: Identifiable, Hashable {
@@ -164,14 +174,32 @@ struct ADBSPlayableStream: Identifiable, Hashable {
     let serverLabel: String
     let title: String
     let subtitle: String
+    var episodeURL: URL?
+    var seriesURL: URL?
+    var posterURL: URL?
+    var nextEpisode: ADBSNextEpisodeInfo?
 
-    init(streamURL: URL, headers: [String: String], serverLabel: String, title: String, subtitle: String) {
-        self.id = streamURL.absoluteString
+    init(
+        streamURL: URL,
+        headers: [String: String],
+        serverLabel: String,
+        title: String,
+        subtitle: String,
+        episodeURL: URL? = nil,
+        seriesURL: URL? = nil,
+        posterURL: URL? = nil,
+        nextEpisode: ADBSNextEpisodeInfo? = nil
+    ) {
+        self.id = "\(streamURL.absoluteString)|\(subtitle)"
         self.streamURL = streamURL
         self.headers = headers
         self.serverLabel = serverLabel
         self.title = title
         self.subtitle = subtitle
+        self.episodeURL = episodeURL
+        self.seriesURL = seriesURL
+        self.posterURL = posterURL
+        self.nextEpisode = nextEpisode
     }
 }
 

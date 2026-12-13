@@ -82,7 +82,7 @@ struct AnimeDBSDetailView: View {
             await loadDetail()
         }
         .fullScreenCover(item: $activeStream) { stream in
-            ADBSFullScreenPlayerView(stream: stream)
+            ADBSFullScreenPlayerView(stream: stream, episodeList: detail?.episodes ?? [])
         }
     }
 
@@ -242,7 +242,27 @@ struct AnimeDBSDetailView: View {
                 knownSeriesTitle: seriesTitle
             )
             activeContext = ctx
-            let stream = try await AnimeDBSClient.shared.resolveStream(from: ctx, preferredMirrorIndex: nil)
+            var stream = try await AnimeDBSClient.shared.resolveStream(from: ctx, preferredMirrorIndex: nil)
+            stream.episodeURL = ep.url
+            stream.seriesURL = detail?.url ?? seedCard.url
+            stream.posterURL = poster
+            if let htmlNextURL = ctx.nextEpisodeURL {
+                stream.nextEpisode = ADBSNextEpisodeInfo(
+                    episodeTitle: ctx.nextEpisodeTitle ?? "Siguiente episodio",
+                    episodeURL: htmlNextURL,
+                    seriesTitle: seriesTitle,
+                    seriesURL: detail?.url ?? seedCard.url,
+                    posterURL: poster
+                )
+            } else if let list = detail?.episodes {
+                stream.nextEpisode = ADBSFullScreenPlayerView.resolveNextFromList(
+                    currentEpisodeURL: ep.url,
+                    in: list,
+                    seriesTitle: seriesTitle,
+                    seriesURL: detail?.url ?? seedCard.url,
+                    posterURL: poster
+                )
+            }
             history.record(
                 episodeTitle: ctx.episodeTitle,
                 episodeURL: ep.url,
@@ -366,7 +386,7 @@ struct AnimeDBSEpisodePlayerEntryView: View {
             await loadAndAutoPlay()
         }
         .fullScreenCover(item: $activeStream) { stream in
-            ADBSFullScreenPlayerView(stream: stream)
+            ADBSFullScreenPlayerView(stream: stream, episodeList: detail?.episodes ?? [])
         }
     }
 
@@ -394,7 +414,19 @@ struct AnimeDBSEpisodePlayerEntryView: View {
         errorMessage = nil
         defer { isResolving = false }
         do {
-            let stream = try await AnimeDBSClient.shared.resolveStream(from: ctx, preferredMirrorIndex: index)
+            var stream = try await AnimeDBSClient.shared.resolveStream(from: ctx, preferredMirrorIndex: index)
+            stream.episodeURL = request.episodeURL
+            stream.seriesURL = ctx.seriesURL ?? request.seriesURL
+            stream.posterURL = ctx.seriesPosterURL ?? request.posterURL
+            if let htmlNextURL = ctx.nextEpisodeURL {
+                stream.nextEpisode = ADBSNextEpisodeInfo(
+                    episodeTitle: ctx.nextEpisodeTitle ?? "Siguiente episodio",
+                    episodeURL: htmlNextURL,
+                    seriesTitle: ctx.seriesTitle,
+                    seriesURL: ctx.seriesURL ?? request.seriesURL,
+                    posterURL: ctx.seriesPosterURL ?? request.posterURL
+                )
+            }
             history.record(
                 episodeTitle: ctx.episodeTitle,
                 episodeURL: request.episodeURL,

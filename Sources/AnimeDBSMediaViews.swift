@@ -235,14 +235,46 @@ struct ADBSAnimePosterTile: View {
 
 struct ADBSNativePlayerController: UIViewControllerRepresentable {
     let stream: ADBSPlayableStream
+    let nextEpisodeTitle: String?
+    let onSelectNextEpisode: (() -> Void)?
+    let onPlaybackFinished: (() -> Void)?
     let onPlaybackError: (String) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onPlaybackError: onPlaybackError)
+        Coordinator(
+            onSelectNextEpisode: onSelectNextEpisode,
+            onPlaybackFinished: onPlaybackFinished,
+            onPlaybackError: onPlaybackError
+        )
     }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
+        controller.showsPlaybackControls = true
+        load(stream: stream, nextTitle: nextEpisodeTitle, into: controller, coordinator: context.coordinator, autoplay: true)
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {
+        context.coordinator.onSelectNextEpisode = onSelectNextEpisode
+        context.coordinator.onPlaybackFinished = onPlaybackFinished
+        if context.coordinator.currentStreamID != stream.id {
+            load(stream: stream, nextTitle: nextEpisodeTitle, into: uiViewController, coordinator: context.coordinator, autoplay: true)
+        } else {
+            updateTransportItems(on: uiViewController, nextTitle: nextEpisodeTitle, coordinator: context.coordinator)
+        }
+    }
+
+    private func load(
+        stream: ADBSPlayableStream,
+        nextTitle: String?,
+        into controller: AVPlayerViewController,
+        coordinator: Coordinator,
+        autoplay: Bool
+    ) {
+        coordinator.currentStreamID = stream.id
+        coordinator.invalidate()
+
         let options: [String: Any] = stream.headers.isEmpty
             ? [:]
             : ["AVURLAssetHTTPHeaderFieldsKey": stream.headers]
@@ -257,15 +289,38 @@ struct ADBSNativePlayerController: UIViewControllerRepresentable {
         subMeta.value = stream.subtitle as NSString
         item.externalMetadata = [titleMeta, subMeta]
 
-        let player = AVPlayer(playerItem: item)
-        context.coordinator.observe(item: item)
-        controller.player = player
-        controller.showsPlaybackControls = true
-        player.play()
-        return controller
+        let player = controller.player ?? AVPlayer()
+        player.replaceCurrentItem(with: item)
+        coordinator.observe(item: item)
+        if controller.player == nil {
+            controller.player = player
+        }
+        updateTransportItems(on: controller, nextTitle: nextTitle, coordinator: coordinator)
+        if autoplay {
+            player.play()
+        }
     }
 
-    func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {}
+    private func updateTransportItems(
+        on controller: AVPlayerViewController,
+        nextTitle: String?,
+        coordinator: Coordinator
+    ) {
+        if let nextTitle {
+            let action = UIAction(
+                title: "Siguiente episodio",
+                subtitle: nextTitle,
+                image: UIImage(systemName: "forward.end.fill")
+            ) { _ in
+                DispatchQueue.main.async {
+                    coordinator.onSelectNextEpisode?()
+                }
+            }
+            controller.transportBarCustomMenuItems = [action]
+        } else {
+            controller.transportBarCustomMenuItems = []
+        }
+    }
 
     static func dismantleUIViewController(_ uiViewController: AVPlayerViewController, coordinator: Coordinator) {
         coordinator.invalidate()
@@ -274,15 +329,26 @@ struct ADBSNativePlayerController: UIViewControllerRepresentable {
     }
 
     final class Coordinator: NSObject {
+        var currentStreamID: String = ""
+        var onSelectNextEpisode: (() -> Void)?
+        var onPlaybackFinished: (() -> Void)?
         private let onPlaybackError: (String) -> Void
         private var statusObs: NSKeyValueObservation?
+        private var endObs: NSObjectProtocol?
         private var didNotifyError = false
 
-        init(onPlaybackError: @escaping (String) -> Void) {
+        init(
+            onSelectNextEpisode: (() -> Void)?,
+            onPlaybackFinished: (() -> Void)?,
+            onPlaybackError: @escaping (String) -> Void
+        ) {
+            self.onSelectNextEpisode = onSelectNextEpisode
+            self.onPlaybackFinished = onPlaybackFinished
             self.onPlaybackError = onPlaybackError
         }
 
         func observe(item: AVPlayerItem) {
+            didNotifyError = false
             statusObs = item.observe(\.status, options: [.new]) { [weak self] observedItem, _ in
                 guard let self, !self.didNotifyError else { return }
                 if observedItem.status == .failed {
@@ -293,26 +359,144 @@ struct ADBSNativePlayerController: UIViewControllerRepresentable {
                     }
                 }
             }
+            endObs = NotificationCenter.default.addObserver(
+                forName: .AVPlayerItemDidPlayToEndTime,
+                object: item,
+                queue: .main
+            ) { [weak self] _ in
+                self?.onPlaybackFinished?()
+            }
         }
 
         func invalidate() {
             statusObs?.invalidate()
             statusObs = nil
+            if let endObs {
+                NotificationCenter.default.removeObserver(endObs)
+                self.endObs = nil
+            }
         }
     }
 }
 
 struct ADBSFullScreenPlayerView: View {
-    let stream: ADBSPlayableStream
+    let initialStream: ADBSPlayableStream
+    var episodeList: [ADBSEpisodeItem] = []
+
     @Environment(\.dismiss) private var dismiss
+    @State private var currentStream: ADBSPlayableStream
+    @State private var isLoadingNext = false
+    @State private var showUpNextOverlay = false
     @State private var playerError: String?
+
+    init(stream: ADBSPlayableStream, episodeList: [ADBSEpisodeItem] = []) {
+        self.initialStream = stream
+        self.episodeList = episodeList
+        self._currentStream = State(initialValue: stream)
+    }
+
+    private var activeNextEpisode: ADBSNextEpisodeInfo? {
+        if let direct = currentStream.nextEpisode {
+            return direct
+        }
+        guard let currentURL = currentStream.episodeURL, !episodeList.isEmpty else { return nil }
+        return Self.resolveNextFromList(currentEpisodeURL: currentURL, in: episodeList, seriesTitle: currentStream.title, seriesURL: currentStream.seriesURL, posterURL: currentStream.posterURL)
+    }
+
+    static func resolveNextFromList(
+        currentEpisodeURL: URL,
+        in list: [ADBSEpisodeItem],
+        seriesTitle: String,
+        seriesURL: URL?,
+        posterURL: URL?
+    ) -> ADBSNextEpisodeInfo? {
+        guard let idx = list.firstIndex(where: { $0.url == currentEpisodeURL }) else { return nil }
+        // AnimeDBS lists newest-first [50, 49, ..., 1], so next episode chronologically is usually idx - 1;
+        // detect ascending vs descending cleanly.
+        let isDescending = list.count >= 2 && (extractEpNumber(list.first?.episodeNumber) ?? 0) > (extractEpNumber(list.last?.episodeNumber) ?? 0)
+        let nextIdx = isDescending ? (idx - 1) : (idx + 1)
+        guard list.indices.contains(nextIdx) else { return nil }
+        let nextEp = list[nextIdx]
+        return ADBSNextEpisodeInfo(
+            episodeTitle: "\(seriesTitle) · \(nextEp.label)",
+            episodeURL: nextEp.url,
+            seriesTitle: seriesTitle,
+            seriesURL: seriesURL,
+            posterURL: posterURL
+        )
+    }
+
+    private static func extractEpNumber(_ raw: String?) -> Double? {
+        guard let raw else { return nil }
+        let digits = raw.components(separatedBy: CharacterSet(charactersIn: "0123456789.").inverted).joined()
+        return Double(digits)
+    }
 
     var body: some View {
         ZStack {
-            ADBSNativePlayerController(stream: stream) { err in
-                playerError = err
-            }
+            ADBSNativePlayerController(
+                stream: currentStream,
+                nextEpisodeTitle: activeNextEpisode?.episodeTitle,
+                onSelectNextEpisode: {
+                    Task { await playNextEpisode() }
+                },
+                onPlaybackFinished: {
+                    if activeNextEpisode != nil {
+                        showUpNextOverlay = true
+                    }
+                },
+                onPlaybackError: { err in
+                    playerError = err
+                }
+            )
             .ignoresSafeArea()
+
+            if isLoadingNext {
+                ZStack {
+                    Color.black.opacity(0.75).ignoresSafeArea()
+                    VStack(spacing: 16) {
+                        ProgressView().scaleEffect(1.4)
+                        Text("Cargando siguiente episodio…")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                    }
+                    .padding(40)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                }
+            }
+
+            if showUpNextOverlay, let nextEp = activeNextEpisode {
+                ZStack {
+                    Color.black.opacity(0.84).ignoresSafeArea()
+                    VStack(spacing: 22) {
+                        Image(systemName: "forward.end.fill")
+                            .font(.system(size: 46))
+                            .foregroundStyle(Color.accentColor)
+                        Text("Siguiente episodio")
+                            .font(.title2.weight(.bold))
+                        Text(nextEp.episodeTitle)
+                            .font(.headline)
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 18) {
+                            Button {
+                                showUpNextOverlay = false
+                                Task { await playNextEpisode() }
+                            } label: {
+                                Label("Reproducir siguiente", systemImage: "play.fill")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("player_next_episode_button")
+
+                            Button("Cerrar reproductor") {
+                                dismiss()
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                    .padding(42)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                }
+            }
 
             if let playerError {
                 ZStack {
@@ -328,14 +512,69 @@ struct ADBSFullScreenPlayerView: View {
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: 640)
-                        Button("Cerrar reproductor") {
-                            dismiss()
+                        HStack(spacing: 16) {
+                            if activeNextEpisode != nil {
+                                Button("Siguiente episodio") {
+                                    playerError = nil
+                                    Task { await playNextEpisode() }
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                            Button("Cerrar reproductor") {
+                                dismiss()
+                            }
+                            .buttonStyle(.bordered)
                         }
-                        .buttonStyle(.borderedProminent)
                     }
                     .padding(36)
                 }
             }
+        }
+    }
+
+    private func playNextEpisode() async {
+        guard !isLoadingNext, let nextEp = activeNextEpisode else { return }
+        isLoadingNext = true
+        showUpNextOverlay = false
+        playerError = nil
+        defer { isLoadingNext = false }
+        do {
+            let ctx = try await AnimeDBSClient.shared.fetchEpisodeContext(
+                episodeURL: nextEp.episodeURL,
+                knownSeriesPoster: nextEp.posterURL,
+                knownSeriesTitle: nextEp.seriesTitle
+            )
+            var nextStream = try await AnimeDBSClient.shared.resolveStream(from: ctx, preferredMirrorIndex: nil)
+            nextStream.episodeURL = nextEp.episodeURL
+            nextStream.seriesURL = ctx.seriesURL ?? nextEp.seriesURL
+            nextStream.posterURL = ctx.seriesPosterURL ?? nextEp.posterURL
+            if let htmlNextURL = ctx.nextEpisodeURL {
+                nextStream.nextEpisode = ADBSNextEpisodeInfo(
+                    episodeTitle: ctx.nextEpisodeTitle ?? "Siguiente episodio",
+                    episodeURL: htmlNextURL,
+                    seriesTitle: ctx.seriesTitle,
+                    seriesURL: ctx.seriesURL ?? nextEp.seriesURL,
+                    posterURL: ctx.seriesPosterURL ?? nextEp.posterURL
+                )
+            } else if !episodeList.isEmpty {
+                nextStream.nextEpisode = Self.resolveNextFromList(
+                    currentEpisodeURL: nextEp.episodeURL,
+                    in: episodeList,
+                    seriesTitle: ctx.seriesTitle,
+                    seriesURL: ctx.seriesURL ?? nextEp.seriesURL,
+                    posterURL: ctx.seriesPosterURL ?? nextEp.posterURL
+                )
+            }
+            ADBSHistoryStore.shared.record(
+                episodeTitle: ctx.episodeTitle,
+                episodeURL: nextEp.episodeURL,
+                seriesTitle: ctx.seriesTitle,
+                seriesURL: ctx.seriesURL ?? nextEp.seriesURL,
+                posterURL: ctx.seriesPosterURL ?? nextEp.posterURL
+            )
+            currentStream = nextStream
+        } catch {
+            playerError = error.localizedDescription
         }
     }
 }

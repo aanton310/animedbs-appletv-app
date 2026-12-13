@@ -104,6 +104,7 @@ final class AnimeDBSAuthAndParserTests: XCTestCase {
         <select id="mirror"><option value="0" selected>Opción 1 - SUB</option><option value="1">Opción 2 - SUB</option></select>
         <template data-mirror="0"><video controls src="https://ddl.aysdo.xyz/d/Psyren07.mp4"></video></template>
         <template data-mirror="1"><iframe src="https://bysetayico.com/e/ojqanqhkmhde"></iframe></template>
+        <nav class="naveps bignav episode-navigation"><div class="nvs"><a href="/psyren-episodio-6/">Anterior</a></div><div class="nvs"><a href="/psyren-episodio-8/">Siguiente ❯</a></div></nav>
         <script src="https://llvpn.com/tag.min.js"></script>
         """
         let ctx = await client.parseEpisodeContext(
@@ -113,6 +114,8 @@ final class AnimeDBSAuthAndParserTests: XCTestCase {
             knownSeriesTitle: nil
         )
         XCTAssertEqual(ctx.seriesTitle, "Psyren")
+        XCTAssertEqual(ctx.nextEpisodeURL?.absoluteString, "https://www.animedbs.online/psyren-episodio-8/")
+        XCTAssertEqual(ctx.nextEpisodeTitle, "Psyren · Episodio 8")
         XCTAssertEqual(ctx.mirrors.count, 2)
         XCTAssertTrue(ctx.mirrors[0].isDirectVideo)
         XCTAssertEqual(ctx.mirrors[0].url.absoluteString, "https://ddl.aysdo.xyz/d/Psyren07.mp4")

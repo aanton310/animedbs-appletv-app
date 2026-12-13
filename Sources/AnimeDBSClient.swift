@@ -824,13 +824,28 @@ actor AnimeDBSClient {
 
         let poster = knownSeriesPoster ?? firstCapture(in: html, pattern: #"<meta property="og:image" content="([^"]+)""#).flatMap { resolveSiteURL($0) }
 
+        let nextEpisodeURL = firstCapture(
+            in: html,
+            pattern: #"<nav class="naveps[^"]*"[\s\S]*?<a href="([^"]+)"[^>]*>\s*Siguiente"#
+        ).flatMap { resolveSiteURL($0) }
+
+        let nextEpisodeTitle: String? = nextEpisodeURL.map { nextURL in
+            let slug = nextURL.lastPathComponent
+            if let num = firstCapture(in: slug, pattern: #"episodio-([0-9]+)"#) {
+                return "\(seriesTitle) · Episodio \(num)"
+            }
+            return "Siguiente episodio"
+        }
+
         return ADBSEpisodePlaybackContext(
             episodeTitle: epTitle,
             episodeURL: episodeURL,
             seriesTitle: seriesTitle,
             seriesURL: seriesURL,
             seriesPosterURL: poster,
-            mirrors: mirrors
+            mirrors: mirrors,
+            nextEpisodeURL: nextEpisodeURL,
+            nextEpisodeTitle: nextEpisodeTitle
         )
     }
 
