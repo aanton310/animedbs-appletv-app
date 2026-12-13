@@ -386,7 +386,7 @@ struct AnimeDBSEpisodePlayerEntryView: View {
             await loadAndAutoPlay()
         }
         .fullScreenCover(item: $activeStream) { stream in
-            ADBSFullScreenPlayerView(stream: stream, episodeList: detail?.episodes ?? [])
+            ADBSFullScreenPlayerView(stream: stream, episodeList: [])
         }
     }
 

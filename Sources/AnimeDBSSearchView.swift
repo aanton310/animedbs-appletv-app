@@ -153,7 +153,6 @@ struct AnimeDBSSearchView: View {
             .padding(.bottom, 90)
         }
         .scrollClipDisabled()
-        }
         .onChange(of: pendingFocusID) { _, targetID in
             guard let targetID else { return }
             Task { @MainActor in
@@ -164,6 +163,7 @@ struct AnimeDBSSearchView: View {
                 focusedItemID = targetID
                 pendingFocusID = nil
             }
+        }
         }
         .searchable(text: $query, prompt: "Buscar anime en Anime DBS")
         .onSubmit(of: .search) {

@@ -59,7 +59,6 @@ struct AnimeDBSCatalogView: View {
             .padding(.bottom, 90)
         }
         .scrollClipDisabled()
-        }
         .onChange(of: pendingFocusID) { _, targetID in
             guard let targetID else { return }
             Task { @MainActor in
@@ -70,6 +69,7 @@ struct AnimeDBSCatalogView: View {
                 focusedItemID = targetID
                 pendingFocusID = nil
             }
+        }
         }
         .task {
             if items.isEmpty {
