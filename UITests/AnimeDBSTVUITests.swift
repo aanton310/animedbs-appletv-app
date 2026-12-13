@@ -96,11 +96,15 @@ final class AnimeDBSTVUITests: XCTestCase {
     }
 
     private func moveToTabBarAndSelect(tabTitle: String) {
-        for _ in 0..<5 {
+        let allTabs = app.tabBars.buttons
+        for _ in 0..<18 {
+            if allTabs.allElementsBoundByIndex.contains(where: { $0.hasFocus }) {
+                break
+            }
             remote.press(.up)
             usleep(200_000)
         }
-        let target = app.buttons[tabTitle].firstMatch
+        let target = allTabs[tabTitle].firstMatch
         for _ in 0..<8 {
             if target.exists && target.hasFocus {
                 remote.press(.select)
