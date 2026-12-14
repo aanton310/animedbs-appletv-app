@@ -286,10 +286,12 @@ struct AnimeDBSHomeView: View {
                         slug: seriesURL.lastPathComponent,
                         title: ctx.seriesTitle,
                         url: seriesURL,
-                        posterURL: ctx.posterURL ?? card.posterURL,
-                        typeLabel: card.typeLabel,
-                        statusLabel: card.statusLabel,
-                        episodeBadge: nil,
+                        posterURL: card.posterURL,
+                        fallbackPosterURL: card.fallbackPosterURL,
+                        episodeLabel: nil,
+                        mediaType: card.mediaType,
+                        languageBadges: card.languageBadges,
+                        rating: card.rating,
                         isEpisodeItem: false
                     ))
                 } else {
