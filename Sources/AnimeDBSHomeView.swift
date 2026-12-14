@@ -276,13 +276,32 @@ struct AnimeDBSHomeView: View {
 
     private func handleCardTap(_ card: ADBSAnimeCard) {
         if card.isEpisodeItem {
-            onWatchEpisode(ADBSEpisodeWatchRequest(
-                episodeTitle: card.title,
-                episodeURL: card.url,
-                seriesTitle: card.title,
-                seriesURL: nil,
-                posterURL: card.posterURL
-            ))
+            Task {
+                if let ctx = try? await AnimeDBSClient.shared.fetchEpisodeContext(
+                    episodeURL: card.url,
+                    knownSeriesPoster: card.posterURL,
+                    knownSeriesTitle: card.title
+                ), let seriesURL = ctx.seriesURL {
+                    onOpenAnime(ADBSAnimeCard(
+                        slug: seriesURL.lastPathComponent,
+                        title: ctx.seriesTitle,
+                        url: seriesURL,
+                        posterURL: ctx.posterURL ?? card.posterURL,
+                        typeLabel: card.typeLabel,
+                        statusLabel: card.statusLabel,
+                        episodeBadge: nil,
+                        isEpisodeItem: false
+                    ))
+                } else {
+                    onWatchEpisode(ADBSEpisodeWatchRequest(
+                        episodeTitle: card.title,
+                        episodeURL: card.url,
+                        seriesTitle: card.title,
+                        seriesURL: nil,
+                        posterURL: card.posterURL
+                    ))
+                }
+            }
         } else {
             onOpenAnime(card)
         }
