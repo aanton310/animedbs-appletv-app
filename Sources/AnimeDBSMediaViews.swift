@@ -442,7 +442,7 @@ struct ADBSFullScreenPlayerView: View {
                 },
                 onPlaybackFinished: {
                     if activeNextEpisode != nil {
-                        showUpNextOverlay = true
+                        Task { await playNextEpisode() }
                     }
                 },
                 onPlaybackError: { err in

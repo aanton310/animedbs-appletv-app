@@ -1,1 +1,18 @@
-﻿{"images":[{"filename":"topshelfwide_1x.png","idiom":"tv","scale":"1x"},{"filename":"topshelfwide_2x.png","idiom":"tv","scale":"2x"}],"info":{"author":"xcode","version":1}}
+{
+  "images" : [
+    {
+      "filename" : "topshelfwide_1x.jpg",
+      "idiom" : "tv",
+      "scale" : "1x"
+    },
+    {
+      "filename" : "topshelfwide_2x.jpg",
+      "idiom" : "tv",
+      "scale" : "2x"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
