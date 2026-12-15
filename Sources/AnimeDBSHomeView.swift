@@ -296,7 +296,7 @@ struct AnimeDBSHomeView: View {
                     slug: seriesURL.lastPathComponent,
                     title: ctx.seriesTitle,
                     url: seriesURL,
-                    posterURL: ctx.posterURL ?? entry.posterURL,
+                    posterURL: entry.posterURL,
                     isEpisodeItem: false
                 ))
             } else {
