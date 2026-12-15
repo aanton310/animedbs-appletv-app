@@ -530,6 +530,9 @@ struct ADBSFullScreenPlayerView: View {
                 }
             }
         }
+        .onExitCommand {
+            dismiss()
+        }
     }
 
     private func playNextEpisode() async {

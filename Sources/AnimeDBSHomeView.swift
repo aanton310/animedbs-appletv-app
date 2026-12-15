@@ -196,13 +196,7 @@ struct AnimeDBSHomeView: View {
                 HStack(spacing: 30) {
                     ForEach(history.items.prefix(15)) { entry in
                         Button {
-                            onWatchEpisode(ADBSEpisodeWatchRequest(
-                                episodeTitle: entry.episodeTitle,
-                                episodeURL: entry.episodeURL,
-                                seriesTitle: entry.seriesTitle,
-                                seriesURL: entry.seriesURL,
-                                posterURL: entry.posterURL
-                            ))
+                            openContinueWatchingEntry(entry)
                         } label: {
                             let card = ADBSAnimeCard(
                                 slug: entry.episodeURL.lastPathComponent,
@@ -222,6 +216,13 @@ struct AnimeDBSHomeView: View {
                             )
                         }
                         .buttonStyle(.card)
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                history.remove(entry)
+                            } label: {
+                                Label("Quitar de Continuar viendo", systemImage: "trash")
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 60)
@@ -271,6 +272,42 @@ struct AnimeDBSHomeView: View {
             }
             .scrollClipDisabled()
             .focusSection()
+        }
+    }
+
+    private func openContinueWatchingEntry(_ entry: ADBSWatchHistoryItem) {
+        if let seriesURL = entry.seriesURL {
+            onOpenAnime(ADBSAnimeCard(
+                slug: seriesURL.lastPathComponent,
+                title: entry.seriesTitle,
+                url: seriesURL,
+                posterURL: entry.posterURL,
+                isEpisodeItem: false
+            ))
+            return
+        }
+        Task {
+            if let ctx = try? await AnimeDBSClient.shared.fetchEpisodeContext(
+                episodeURL: entry.episodeURL,
+                knownSeriesPoster: entry.posterURL,
+                knownSeriesTitle: entry.seriesTitle
+            ), let seriesURL = ctx.seriesURL {
+                onOpenAnime(ADBSAnimeCard(
+                    slug: seriesURL.lastPathComponent,
+                    title: ctx.seriesTitle,
+                    url: seriesURL,
+                    posterURL: ctx.posterURL ?? entry.posterURL,
+                    isEpisodeItem: false
+                ))
+            } else {
+                onWatchEpisode(ADBSEpisodeWatchRequest(
+                    episodeTitle: entry.episodeTitle,
+                    episodeURL: entry.episodeURL,
+                    seriesTitle: entry.seriesTitle,
+                    seriesURL: entry.seriesURL,
+                    posterURL: entry.posterURL
+                ))
+            }
         }
     }
 

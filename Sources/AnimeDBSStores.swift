@@ -82,6 +82,11 @@ final class ADBSHistoryStore: ObservableObject {
         save()
     }
 
+    func remove(_ entry: ADBSWatchHistoryItem) {
+        items.removeAll { $0.id == entry.id }
+        save()
+    }
+
     func clear() {
         items = []
         UserDefaults.standard.removeObject(forKey: storageKey)

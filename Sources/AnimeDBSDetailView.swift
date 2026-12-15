@@ -14,6 +14,7 @@ struct AnimeDBSDetailView: View {
     @State private var activeStream: ADBSPlayableStream?
     @State private var streamError: String?
     @State private var activeContext: ADBSEpisodePlaybackContext?
+    @FocusState private var isPrimaryButtonFocused: Bool
 
     private let episodeColumns = [
         GridItem(.adaptive(minimum: 290, maximum: 350), spacing: 26)
@@ -84,6 +85,23 @@ struct AnimeDBSDetailView: View {
         .fullScreenCover(item: $activeStream) { stream in
             ADBSFullScreenPlayerView(stream: stream, episodeList: detail?.episodes ?? [])
         }
+        .onChange(of: activeStream == nil) { _, isNil in
+            if isNil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    isPrimaryButtonFocused = true
+                }
+            }
+        }
+    }
+
+    private func resumeEpisode(in detail: ADBSAnimeDetail?) -> ADBSEpisodeItem? {
+        guard let detail else { return nil }
+        if let entry = history.items.first(where: { $0.seriesURL == detail.url }) {
+            if let match = detail.episodes.first(where: { $0.url == entry.episodeURL }) {
+                return match
+            }
+        }
+        return detail.episodes.first(where: { history.isWatched(episodeURL: $0.url) })
     }
 
     private var headerBanner: some View {
@@ -142,6 +160,16 @@ struct AnimeDBSDetailView: View {
                 }
 
                 HStack(spacing: 16) {
+                    if let resumeEp = resumeEpisode(in: detail) {
+                        Button {
+                            Task { await playEpisode(resumeEp) }
+                        } label: {
+                            Label("Continuar \(resumeEp.label)", systemImage: "play.circle.fill")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .focused($isPrimaryButtonFocused)
+                    }
+
                     if let firstPlayable = detail?.episodes.last ?? detail?.episodes.first {
                         Button {
                             Task { await playEpisode(firstPlayable) }
@@ -149,6 +177,8 @@ struct AnimeDBSDetailView: View {
                             Label("Ver \(firstPlayable.label)", systemImage: "play.fill")
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(resumeEpisode(in: detail) == nil ? Color.accentColor : Color.white.opacity(0.18))
+                        .focused($isPrimaryButtonFocused, equals: resumeEpisode(in: detail) == nil)
                         .accessibilityIdentifier("detail_quick_play_button")
                     }
 
